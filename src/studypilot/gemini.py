@@ -7,7 +7,8 @@ Design notes
   not depend on SDK types and stays easy to test.
 - Every SDK exception is converted into our own hierarchy (see errors.py) and the
   retry policy is applied here, in one place.
-- Tool results and the multi-turn tool loop are added in week 13.
+- Multi-turn tool use (week 13): the model's own content is kept in `LLMResponse.raw` and
+  replayed verbatim; tool results are sent back as function_response parts.
 """
 
 from __future__ import annotations
@@ -76,20 +77,59 @@ def classify_error(exc: BaseException) -> LLMError:
 def to_contents(messages: list[dict]) -> tuple[str | None, list[dict]]:
     """Split our messages into (system_instruction, Gemini `contents`).
 
-    Accepts roles: system, user, assistant (or model). Text only for now.
+    Message formats:
+      {"role": "system" | "user", "content": str}
+      {"role": "assistant", "content": str, "tool_calls": [{"name", "args"}], "raw": <opaque>}
+          If `raw` is present it is replayed verbatim: it carries Gemini's thought
+          signatures, which Gemini 3 requires in function-calling histories.
+      {"role": "tool", "name": str, "content": dict}
+          Consecutive tool messages are merged into ONE user turn with several
+          function_response parts, as Gemini requires for parallel calls.
     """
     system_parts: list[str] = []
-    contents: list[dict] = []
+    contents: list[Any] = []
+    last_was_tool = False
     for msg in messages:
-        role, text = msg.get("role"), msg.get("content")
+        role = msg.get("role")
+        if role == "tool":
+            name, response = msg.get("name"), msg.get("content")
+            if not isinstance(name, str) or not name:
+                raise ValueError("tool message needs a tool name")
+            if not isinstance(response, dict):
+                raise ValueError("tool message content must be a dict")
+            part = {"function_response": {"name": name, "response": response}}
+            if last_was_tool:
+                contents[-1]["parts"].append(part)
+            else:
+                contents.append({"role": "user", "parts": [part]})
+            last_was_tool = True
+            continue
+        last_was_tool = False
+
+        if role in ("assistant", "model"):
+            if msg.get("raw") is not None:
+                contents.append(msg["raw"])
+                continue
+            parts: list[dict] = []
+            text = msg.get("content") or ""
+            if not isinstance(text, str):
+                raise ValueError("message content must be a string")
+            if text:
+                parts.append({"text": text})
+            for call in msg.get("tool_calls") or []:
+                parts.append({"function_call": {"name": call["name"], "args": call["args"]}})
+            if not parts:
+                raise ValueError("assistant message is empty")
+            contents.append({"role": "model", "parts": parts})
+            continue
+
+        text = msg.get("content")
         if not isinstance(text, str):
             raise ValueError("message content must be a string")
         if role == "system":
             system_parts.append(text)
         elif role == "user":
             contents.append({"role": "user", "parts": [{"text": text}]})
-        elif role in ("assistant", "model"):
-            contents.append({"role": "model", "parts": [{"text": text}]})
         else:
             raise ValueError(f"unsupported message role: {role!r}")
     if not contents:
@@ -149,6 +189,14 @@ def _extract_text(response: Any) -> str:
         return ""
 
 
+def _raw_content(response: Any) -> Any:
+    """The provider's own content object for the first candidate, or None."""
+    try:
+        return response.candidates[0].content
+    except (AttributeError, IndexError, TypeError):
+        return None
+
+
 def parse_response(response: Any) -> LLMResponse:
     """Turn an SDK response into LLMResponse, or raise LLMInvalidResponse."""
     calls = getattr(response, "function_calls", None) or []
@@ -174,6 +222,7 @@ def parse_response(response: Any) -> LLMResponse:
         text=text,
         tool_calls=tool_calls,
         tokens_used=tokens if isinstance(tokens, int) else 0,
+        raw=_raw_content(response),
     )
 
 
