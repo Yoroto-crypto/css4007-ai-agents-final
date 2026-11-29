@@ -22,6 +22,7 @@ class StopReason(str, Enum):
     GOAL_COMPLETED = "goal_completed"
     NEEDS_INFO = "needs_info"
     TOOL_FAILURE = "tool_failure"
+    LLM_FAILURE = "llm_failure"  # model unreachable or unusable after retries
     MAX_STEPS = "max_steps"
     MAX_TOOL_CALLS = "max_tool_calls"
     MAX_RETRIES = "max_retries"
@@ -46,7 +47,7 @@ class AgentState:
     errors: list[str] = field(default_factory=list)
     steps: int = 0
     tool_calls: int = 0
-    retries: int = 0
+    retries: int = 0  # consecutive failed tool calls; reset by any success
     tokens_used: int = 0
     approved_by_user: bool = False
     status: Status = Status.RUNNING
