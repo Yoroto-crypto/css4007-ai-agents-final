@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from studypilot.config import AgentConfig
+from studypilot.llm import LLMResponse
 from studypilot.errors import (
     ConfigError,
     LLMInvalidResponse,
@@ -254,6 +255,75 @@ class TestStructuredOutput(unittest.TestCase):
     def test_property_named_like_a_keyword_is_not_stripped(self):
         schema = {"type": "object", "properties": {"format": {"type": "string", "pattern": "x"}}}
         self.assertEqual(_strip_schema(schema), {"type": "object", "properties": {"format": {"type": "string"}}})
+
+
+class TestToolTurns(unittest.TestCase):
+    def test_parallel_tool_results_are_merged_into_one_user_turn(self):
+        _, contents = to_contents([
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"name": "a", "args": {}}, {"name": "b", "args": {"x": 1}}]},
+            {"role": "tool", "name": "a", "content": {"result": 1}},
+            {"role": "tool", "name": "b", "content": {"error": "nope"}},
+        ])
+        self.assertEqual([c["role"] for c in contents], ["user", "model", "user"])
+        self.assertEqual(len(contents[1]["parts"]), 2)
+        self.assertEqual(contents[1]["parts"][1], {"function_call": {"name": "b", "args": {"x": 1}}})
+        responses = contents[2]["parts"]
+        self.assertEqual([p["function_response"]["name"] for p in responses], ["a", "b"])
+        self.assertEqual(responses[1]["function_response"]["response"], {"error": "nope"})
+
+    def test_raw_model_content_is_replayed_verbatim(self):
+        raw = object()  # stands for the SDK Content object carrying thought signatures
+        _, contents = to_contents([
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "content": "ignored", "tool_calls": [{"name": "a", "args": {}}], "raw": raw},
+            {"role": "tool", "name": "a", "content": {"result": 1}},
+        ])
+        self.assertIs(contents[1], raw)
+
+    def test_separate_tool_rounds_stay_separate(self):
+        _, contents = to_contents([
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "tool_calls": [{"name": "a", "args": {}}]},
+            {"role": "tool", "name": "a", "content": {"result": 1}},
+            {"role": "assistant", "tool_calls": [{"name": "b", "args": {}}]},
+            {"role": "tool", "name": "b", "content": {"result": 2}},
+        ])
+        self.assertEqual([c["role"] for c in contents], ["user", "model", "user", "model", "user"])
+
+    def test_invalid_tool_turns_rejected(self):
+        for bad in (
+            [{"role": "user", "content": "q"}, {"role": "tool", "name": "", "content": {}}],
+            [{"role": "user", "content": "q"}, {"role": "tool", "name": "a", "content": "text"}],
+            [{"role": "user", "content": "q"}, {"role": "assistant"}],
+        ):
+            with self.assertRaises(ValueError):
+                to_contents(bad)
+
+    def test_response_keeps_raw_content_but_does_not_show_it(self):
+        raw = SimpleNamespace(parts=[SimpleNamespace(text="hi", thought=False)])
+        response = SimpleNamespace(
+            text="hi", function_calls=None, prompt_feedback=None,
+            usage_metadata=SimpleNamespace(total_token_count=3),
+            candidates=[SimpleNamespace(content=raw)],
+        )
+        client, _, _ = make_client([response])
+        reply = client.generate(USER, tools=[])
+        self.assertIs(reply.raw, raw)
+        self.assertNotIn("raw", repr(reply))
+        self.assertEqual(reply, LLMResponse(text="hi", tokens_used=3))  # raw is not compared
+
+    def test_tool_history_reaches_the_sdk_in_gemini_format(self):
+        client, sdk, _ = make_client([ok_response("done")])
+        client.generate([
+            {"role": "user", "content": "q"},
+            {"role": "assistant", "tool_calls": [{"name": "get_course_info", "args": {"course_id": "AI101"}}]},
+            {"role": "tool", "name": "get_course_info", "content": {"result": {"title": "AI"}}},
+        ], tools=declarations())
+        contents = sdk.requests[0]["contents"]
+        self.assertEqual(contents[1]["parts"][0]["function_call"]["name"], "get_course_info")
+        self.assertEqual(contents[2]["parts"][0]["function_response"]["response"], {"result": {"title": "AI"}})
 
 
 class TestHelpers(unittest.TestCase):

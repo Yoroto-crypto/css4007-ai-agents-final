@@ -49,8 +49,43 @@ All tests use a fake SDK client or a mock LLM, so they need no API key and no ne
 python -m studypilot "Find all deadlines for student S001 and generate a chronological study plan"
 ```
 
-The agent loop is added in weeks 13-14; until then this reports "Not available yet"
-after the configuration is validated.
+The model chooses which tools to call, receives their results, and continues until it
+can answer. The last line shows how the run ended, for example
+`[status: unverified | reason: goal_completed | steps: 3 | tool calls: 5 | ...]`.
+The full trace is written to `logs/trace.jsonl`.
+
+Status meanings: `completed` (verified), `partial` (stopped with some results),
+`failed`, `unverified` (the model gave an answer that has not been verified yet;
+verification is added in weeks 15-16).
+
+## Agent loop, limits, and permissions (week 13)
+
+```
+goal -> model chooses action(s) -> permission check -> argument validation -> tool
+     -> result returned to the model -> state updated -> continue or stop
+```
+
+| Limit (`.env`) | Meaning | Stop reason |
+|---|---|---|
+| `MAX_STEPS` | model calls per run | `max_steps` |
+| `MAX_TOOL_CALLS` | proposed tool calls per run | `max_tool_calls` |
+| `MAX_RETRIES` | consecutive failed tool calls tolerated | `max_retries` |
+| `MAX_TOKENS` | cumulative tokens over all model calls | `token_limit` |
+
+Other stop reasons: `goal_completed` (the model answered) and `llm_failure` (the model
+could not be used after the retries described below). When a limit stops a run, the
+answer says why and lists what was collected so far.
+
+**Permissions** (`permissions.py`): every tool needs an explicit policy (`read` or `write`,
+and whether a human must approve each use). A tool without a policy is denied, and a
+`write` tool that requires approval is denied until approval is given. This runs on every
+proposed call, in code, whatever the model was told. The approval mechanism and the write
+tool `save_study_plan` are added in week 15.
+
+**Gemini 3 note:** in multi-step function calling, Gemini 3 models require the model's own
+response (with its "thought signatures") to be sent back unchanged. The client keeps it in
+`LLMResponse.raw` and replays it; if you see a 400 error mentioning `thought_signature`,
+this replay is the place to look.
 
 ## Failure handling in the model layer (week 11)
 
@@ -94,10 +129,11 @@ are not sent to the API; they are enforced in application code instead.
 | `src/studypilot/executor.py` | validated tool execution (`execute_tool`) |
 | `src/studypilot/plan.py` | study plan schema, `parse_plan`, `collect_deadlines` |
 | `src/studypilot/dates.py` | strict `YYYY-MM-DD` date check |
-| `src/studypilot/agent.py` | agent loop (weeks 13-14) |
+| `src/studypilot/agent.py` | agent loop: tool selection by the model, limits, state, traceability |
+| `src/studypilot/permissions.py` | tool permission policy (default deny) |
 | `src/studypilot/trace.py` | JSONL execution trace with secret redaction |
 | `src/studypilot/smoke.py` | manual check of the real API |
 | `data/` | mock students, courses, deadlines (one course has a prompt-injection test fixture) |
 | `tests/` | unit tests (no API key needed) |
 
-Guardrails (permissions, approval gate, limits, injection defense) are added in week 15.
+Planning and replanning are added in week 14; the approval gate, prompt-injection hardening, and output verification in weeks 15-16.
