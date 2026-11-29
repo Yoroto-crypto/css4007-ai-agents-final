@@ -11,6 +11,8 @@ from .errors import ConfigError, LLMError
 from .gemini import GeminiClient
 from .trace import Trace
 
+TRACE_PATH = "logs/trace.jsonl"
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="studypilot", description="Academic planning agent")
@@ -18,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     config = AgentConfig.from_env()
-    trace = Trace("logs/trace.jsonl")
+    trace = Trace(TRACE_PATH)
     try:
         llm = GeminiClient(config, trace=trace)
         result = run_agent(args.goal, config, llm, trace)
@@ -28,11 +30,15 @@ def main(argv: list[str] | None = None) -> int:
     except LLMError as exc:
         print(f"The model could not be reached or gave an unusable answer: {exc}")
         return 1
-    except NotImplementedError as exc:
-        print(f"Not available yet: {exc}")
-        return 2
+
     print(result.answer)
-    return 0
+    state = result.state
+    print(
+        f"\n[status: {result.status.value} | reason: "
+        f"{result.stop_reason.value if result.stop_reason else '-'} | steps: {state.steps} | "
+        f"tool calls: {state.tool_calls} | tokens: {state.tokens_used} | trace: {TRACE_PATH}]"
+    )
+    return 0 if result.status.value in ("completed", "unverified", "partial") else 1
 
 
 if __name__ == "__main__":

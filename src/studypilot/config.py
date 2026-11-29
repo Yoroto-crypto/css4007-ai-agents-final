@@ -38,7 +38,7 @@ class AgentConfig:
     max_steps: int = 10
     max_tool_calls: int = 20
     max_retries: int = 2
-    max_tokens: int = 20000
+    max_tokens: int = 50000  # cumulative over all model calls of one run
     model_planner: str = ""  # stronger model: planning and final study plan
     model_fast: str = ""  # cheaper model: routine tool-selection steps
 
@@ -48,7 +48,7 @@ class AgentConfig:
             max_steps=_int_env("MAX_STEPS", 10),
             max_tool_calls=_int_env("MAX_TOOL_CALLS", 20),
             max_retries=_int_env("MAX_RETRIES", 2),
-            max_tokens=_int_env("MAX_TOKENS", 20000),
+            max_tokens=_int_env("MAX_TOKENS", 50000),
             model_planner=os.environ.get("GEMINI_MODEL_PLANNER", ""),
             model_fast=os.environ.get("GEMINI_MODEL_FAST", ""),
         )
