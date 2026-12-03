@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "studypilot"
-version = "0.4.0"
+version = "0.5.0"
 description = "StudyPilot: autonomous academic planning agent (CSS 4007 final project)"
 requires-python = ">=3.10"
 dependencies = ["google-genai", "python-dotenv"]
