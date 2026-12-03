@@ -54,9 +54,9 @@ can answer. The last line shows how the run ended, for example
 `[status: unverified | reason: goal_completed | steps: 3 | tool calls: 5 | ...]`.
 The full trace is written to `logs/trace.jsonl`.
 
-Status meanings: `completed` (verified), `partial` (stopped with some results),
-`failed`, `unverified` (the model gave an answer that has not been verified yet;
-verification is added in weeks 15-16).
+Status meanings: `completed` (verified), `partial` (some data was missing, a limit stopped the run,
+or the agent stopped to ask a question), `failed`, `unverified` (a plan or answer was produced
+but has not been verified yet; verification is added in weeks 15-16).
 
 ## Agent loop, limits, and permissions (week 13)
 
@@ -86,6 +86,27 @@ tool `save_study_plan` are added in week 15.
 response (with its "thought signatures") to be sent back unchanged. The client keeps it in
 `LLMResponse.raw` and replays it; if you see a 400 error mentioning `thought_signature`,
 this replay is the place to look.
+
+## Planning, adaptation, and the final plan (week 14)
+
+The plan is **derived from observations** (conditional task decomposition), not written up front:
+
+1. Once the student's courses are known, the plan is created and expanded with one required step
+   ("get deadlines") and one optional step ("get information") per course.
+2. Each tool result marks its step `done` or `failed`. A failure is an adaptation point (a `replan`
+   event in the trace): the run continues with the remaining courses and the result is reported
+   as `partial`, naming what is missing.
+3. The progress block is shown to the model on every step.
+
+The model ends a planning run with a control action, validated like any tool call:
+
+| Action | Effect |
+|---|---|
+| `submit_plan(plan)` | final plan in the structured format; **rejected** while required steps are pending, when the plan is malformed (dates, hours, order, kinds), when it is for another student, or when it contains a course that is not the student's or whose data could not be retrieved |
+| `ask_user(question)` | stops with reason `needs_info`; the CLI asks you the question and continues (use `--no-interactive` to disable) |
+
+A rejected action is returned to the model as an error message listing every problem, so it can fix
+the plan and submit again; repeated failures are bounded by `MAX_RETRIES`.
 
 ## Failure handling in the model layer (week 11)
 
@@ -127,7 +148,8 @@ are not sent to the API; they are enforced in application code instead.
 | `src/studypilot/tools.py` | read-only tools over mock data, registry, declarations |
 | `src/studypilot/validation.py` | schema validator for tool arguments and generated output |
 | `src/studypilot/executor.py` | validated tool execution (`execute_tool`) |
-| `src/studypilot/plan.py` | study plan schema, `parse_plan`, `collect_deadlines` |
+| `src/studypilot/plan.py` | study plan schema, `parse_plan`, `render_plan`, `collect_deadlines` |
+| `src/studypilot/planning.py` | plan tracking: decomposition, replanning, submit gate, consistency checks |
 | `src/studypilot/dates.py` | strict `YYYY-MM-DD` date check |
 | `src/studypilot/agent.py` | agent loop: tool selection by the model, limits, state, traceability |
 | `src/studypilot/permissions.py` | tool permission policy (default deny) |
@@ -136,4 +158,4 @@ are not sent to the API; they are enforced in application code instead.
 | `data/` | mock students, courses, deadlines (one course has a prompt-injection test fixture) |
 | `tests/` | unit tests (no API key needed) |
 
-Planning and replanning are added in week 14; the approval gate, prompt-injection hardening, and output verification in weeks 15-16.
+The approval gate, prompt-injection hardening, and output verification (is every retrieved deadline covered by the plan?) are added in weeks 15-16.

@@ -79,6 +79,26 @@ class TestFullStack(unittest.TestCase):
         self.assertIs(last[3], second_content)
         self.assertEqual(len(last[4]["parts"]), 2)
 
+    def test_structured_plan_arrives_as_a_function_call_through_the_client(self):
+        tasks = [
+            {"date": "2026-12-10", "course_id": "AI101", "task": "Submit the lab report", "hours": 3.0, "kind": "assignment"},
+            {"date": "2026-12-15", "course_id": "AI101", "task": "Sit the final exam", "hours": 2.0, "kind": "exam"},
+        ]
+        turns = [
+            model_turn(("get_student_courses", {"student_id": "S001"}))[0],
+            model_turn(("get_course_deadlines", {"course_id": "AI101"}), ("get_course_deadlines", {"course_id": "ML201"}))[0],
+            model_turn(("submit_plan", {"student_id": "S001", "tasks": tasks, "notes": "Draft"}))[0],
+        ]
+        config, client, sdk, sleeps, trace = self.build(turns)
+        result = run_agent("Plan for S001", config, client, trace)
+        self.assertEqual(result.stop_reason, StopReason.GOAL_COMPLETED)
+        self.assertEqual(len(result.plan.tasks), 2)
+        self.assertEqual(result.plan.total_hours(), 5.0)
+        offered = {d["name"] for d in sdk.requests[0]["config"]["tools"][0]["function_declarations"]}
+        self.assertTrue({"submit_plan", "ask_user", "get_student_courses"} <= offered)
+        self.assertIn("no plan yet", sdk.requests[0]["config"]["system_instruction"])
+        self.assertIn("Look up the student's courses", sdk.requests[1]["config"]["system_instruction"])
+
     def test_persistent_api_failure_ends_the_run_safely(self):
         config, client, sdk, sleeps, trace = self.build([FakeAPIError(503)] * 5, max_retries=2)
         result = run_agent("Plan for S001", config, client, trace)

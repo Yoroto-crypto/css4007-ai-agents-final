@@ -157,7 +157,7 @@ class TestWorkflow(unittest.TestCase):
         first = llm.calls[0]
         self.assertIn("2026-12-01", first["messages"][0]["content"])
         self.assertIn("2026-12-01", build_system_prompt("2026-12-01"))
-        self.assertEqual({t["name"] for t in first["tools"]}, set(POLICIES))
+        self.assertEqual({t["name"] for t in first["tools"]}, set(POLICIES) | {"ask_user", "submit_plan"})
 
 
 class TestGuardrails(unittest.TestCase):
