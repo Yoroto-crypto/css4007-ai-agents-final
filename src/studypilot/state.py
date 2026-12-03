@@ -8,6 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:  # avoids an import cycle; only needed for type hints
+    from .plan import StudyPlan
 
 
 class Status(str, Enum):
@@ -34,6 +38,9 @@ class StopReason(str, Enum):
 class PlanStep:
     description: str
     status: str = "pending"  # pending | done | failed | skipped
+    key: str = ""  # e.g. "courses", "deadlines:AI101", "info:AI101", "submit"
+    required: bool = True  # optional steps never block submitting the plan
+    detail: str = ""  # result or failure reason, shown to the model
 
 
 @dataclass
@@ -50,6 +57,8 @@ class AgentState:
     retries: int = 0  # consecutive failed tool calls; reset by any success
     tokens_used: int = 0
     approved_by_user: bool = False
+    final_plan: "StudyPlan | None" = None
+    pending_question: str | None = None  # set when the agent stops to ask the user
     status: Status = Status.RUNNING
     stop_reason: StopReason | None = None
 

@@ -29,25 +29,30 @@ TASK_KINDS = ["study", "assignment", "exam_prep", "exam"]
 
 PLAN_SCHEMA: dict = {
     "type": "object",
+    "description": "A study plan: dated tasks in chronological order.",
     "properties": {
-        "student_id": {"type": "string", "pattern": r"^S\d{3}$"},
+        "student_id": {"type": "string", "pattern": r"^S\d{3}$", "description": "Student ID, e.g. S001"},
         "tasks": {
             "type": "array",
             "minItems": 1,
             "maxItems": 60,
+            "description": "Tasks sorted by date, earliest first.",
             "items": {
                 "type": "object",
                 "properties": {
-                    "date": {"type": "string", "format": "date"},
-                    "course_id": {"type": "string", "pattern": r"^[A-Z]{2,3}\d{3}$"},
-                    "task": {"type": "string", "minLength": 3, "maxLength": 200},
-                    "hours": {"type": "number", "minimum": 0.5, "maximum": MAX_HOURS_PER_DAY},
-                    "kind": {"type": "string", "enum": TASK_KINDS},
+                    "date": {"type": "string", "format": "date", "description": "Date as YYYY-MM-DD"},
+                    "course_id": {"type": "string", "pattern": r"^[A-Z]{2,3}\d{3}$", "description": "Course ID, e.g. AI101"},
+                    "task": {"type": "string", "minLength": 3, "maxLength": 200, "description": "What to do"},
+                    "hours": {
+                        "type": "number", "minimum": 0.5, "maximum": MAX_HOURS_PER_DAY,
+                        "description": "Hours, 0.5 to 12; at most 12 hours in total per day",
+                    },
+                    "kind": {"type": "string", "enum": TASK_KINDS, "description": "Type of task"},
                 },
                 "required": ["date", "course_id", "task", "hours", "kind"],
             },
         },
-        "notes": {"type": "string", "maxLength": 500},
+        "notes": {"type": "string", "maxLength": 500, "description": "Optional short note, e.g. missing data"},
     },
     "required": ["student_id", "tasks"],
 }
@@ -137,3 +142,16 @@ def collect_deadlines(deadlines_by_course: dict[str, list[dict]]) -> list[dict]:
             if isinstance(item, dict) and is_iso_date(item.get("date")):
                 merged.append({"course_id": course_id, **item})
     return sorted(merged, key=lambda d: (d["date"], d["course_id"], str(d.get("title", ""))))
+
+
+def render_plan(plan: StudyPlan, missing: list[str] | tuple[str, ...] = ()) -> str:
+    """Human-readable version of a validated plan, with any missing data stated openly."""
+    lines = [f"Study plan for {plan.student_id} ({len(plan.tasks)} tasks, {plan.total_hours():g} hours in total)", ""]
+    for task in plan.tasks:
+        lines.append(f"{task.date}  {task.course_id}  {task.hours:g}h  [{task.kind}]  {task.task}")
+    if plan.notes:
+        lines += ["", f"Notes: {plan.notes}"]
+    if missing:
+        lines += ["", "Not included because the data could not be retrieved:"]
+        lines += [f"- {item}" for item in missing]
+    return "\n".join(lines)
