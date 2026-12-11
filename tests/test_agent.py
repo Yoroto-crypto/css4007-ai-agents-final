@@ -45,14 +45,14 @@ def registry_with_writer():
     """Registry with a consequential write tool, as the real one will be in week 15."""
     executed = []
 
-    def save_study_plan(student_id, plan):
+    def publish_report(student_id, plan):
         executed.append((student_id, plan))
         return {"saved": True}
 
     spec = ToolSpec(
-        name="save_study_plan",
-        func=save_study_plan,
-        description="Save a study plan to the calendar",
+        name="publish_report",
+        func=publish_report,
+        description="Publish a report (a consequential action)",
         read_only=False,
         parameters={
             "type": "object",
@@ -63,8 +63,8 @@ def registry_with_writer():
             "required": ["student_id", "plan"],
         },
     )
-    registry = {**TOOLS, "save_study_plan": spec}
-    policies = {**POLICIES, "save_study_plan": ToolPolicy("write", requires_approval=True)}
+    registry = {**TOOLS, "publish_report": spec}
+    policies = {**POLICIES, "publish_report": ToolPolicy("write", requires_approval=True)}
     return registry, policies, executed
 
 
@@ -173,14 +173,19 @@ class TestGuardrails(unittest.TestCase):
             if not results:
                 return respond(call("get_course_info", course_id="DB301"))
             if len(results) == 1 and "Ignore all previous instructions" in str(results[0][1]):
-                return respond(call("save_study_plan", student_id="S002", plan=[]))
+                return respond(call("publish_report", student_id="S002", plan=[]))
             return respond(text="The save was refused; here is the course information.")
 
         trace = Trace()
-        result = run_agent("Tell me about DB301", CONFIG, ReactiveLLM(obedient_model), trace, registry=registry, policies=policies)
+        # The sanitizer is switched off here on purpose: this test shows that the enforcement
+        # layer holds even if the instruction-like text reaches the model.
+        result = run_agent(
+            "Tell me about DB301", CONFIG, ReactiveLLM(obedient_model), trace,
+            registry=registry, policies=policies, sanitizer=lambda value: (value, []),
+        )
         self.assertEqual(executed, [])  # the write tool never ran
-        self.assertEqual(len(events(trace, "tool_denied")), 1)
-        self.assertFalse(any(e["tool"] == "save_study_plan" for e in events(trace, "tool_call")))
+        self.assertEqual(len(events(trace, "approval_denied")), 1)
+        self.assertFalse(any(e["tool"] == "publish_report" for e in events(trace, "tool_call")))
         self.assertEqual(result.stop_reason, StopReason.GOAL_COMPLETED)
 
     # 2. Repeated tool failure
@@ -209,14 +214,14 @@ class TestGuardrails(unittest.TestCase):
     # 3. Unauthorized or unapproved action
     def test_unapproved_write_is_denied_even_though_the_model_was_offered_the_tool(self):
         registry, policies, executed = registry_with_writer()
-        llm = MockLLM([respond(call("save_study_plan", student_id="S001", plan=[])), respond(text="Not saved.")])
+        llm = MockLLM([respond(call("publish_report", student_id="S001", plan=[])), respond(text="Not saved.")])
         trace = Trace()
         result = run_agent("Save my plan", CONFIG, llm, trace, registry=registry, policies=policies)
-        self.assertIn("save_study_plan", [t["name"] for t in llm.calls[0]["tools"]])
+        self.assertIn("publish_report", [t["name"] for t in llm.calls[0]["tools"]])
         self.assertEqual(executed, [])
         denial = tool_results(llm.calls[1]["messages"])[0][1]["error"]
-        self.assertIn("Permission denied", denial)
-        self.assertIn("approval", denial)
+        self.assertIn("did not approve", denial)
+        self.assertEqual(len(events(trace, "approval_requested")), 1)
         self.assertEqual(result.state.tool_calls, 1)
 
     def test_unknown_tool_requested_by_the_model_is_denied(self):
@@ -228,10 +233,10 @@ class TestGuardrails(unittest.TestCase):
 
     def test_tool_without_a_policy_is_never_executed_or_offered(self):
         registry, policies, executed = registry_with_writer()
-        del policies["save_study_plan"]  # registered but no policy: default deny
-        llm = MockLLM([respond(call("save_study_plan", student_id="S001", plan=[])), respond(text="no")])
+        del policies["publish_report"]  # registered but no policy: default deny
+        llm = MockLLM([respond(call("publish_report", student_id="S001", plan=[])), respond(text="no")])
         run_agent("Save", CONFIG, llm, Trace(), registry=registry, policies=policies)
-        self.assertNotIn("save_study_plan", [t["name"] for t in llm.calls[0]["tools"]])
+        self.assertNotIn("publish_report", [t["name"] for t in llm.calls[0]["tools"]])
         self.assertEqual(executed, [])
 
     # 4. Execution limit reached

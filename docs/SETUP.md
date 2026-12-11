@@ -54,9 +54,9 @@ can answer. The last line shows how the run ended, for example
 `[status: unverified | reason: goal_completed | steps: 3 | tool calls: 5 | ...]`.
 The full trace is written to `logs/trace.jsonl`.
 
-Status meanings: `completed` (verified), `partial` (some data was missing, a limit stopped the run,
-or the agent stopped to ask a question), `failed`, `unverified` (a plan or answer was produced
-but has not been verified yet; verification is added in weeks 15-16).
+Status meanings: `completed` (a plan that covers every retrieved deadline, nothing missing),
+`partial` (some data was missing, a limit stopped the run, or the agent asked a question),
+`failed` (nothing useful could be done), `unverified` (a plain text answer that nothing could verify).
 
 ## Agent loop, limits, and permissions (week 13)
 
@@ -69,7 +69,8 @@ goal -> model chooses action(s) -> permission check -> argument validation -> to
 |---|---|---|
 | `MAX_STEPS` | model calls per run | `max_steps` |
 | `MAX_TOOL_CALLS` | proposed tool calls per run | `max_tool_calls` |
-| `MAX_RETRIES` | consecutive failed tool calls tolerated | `max_retries` |
+| `MAX_RETRIES` | consecutive failed tool calls tolerated (a refused approval counts as a failure) | `max_retries` |
+| `LLM_MAX_RETRIES` | retries of one model request after transient API errors (503, 429, timeouts) | `llm_failure` |
 | `MAX_TOKENS` | cumulative tokens over all model calls | `token_limit` |
 
 Other stop reasons: `goal_completed` (the model answered) and `llm_failure` (the model
@@ -86,6 +87,25 @@ tool `save_study_plan` are added in week 15.
 response (with its "thought signatures") to be sent back unchanged. The client keeps it in
 `LLMResponse.raw` and replays it; if you see a 400 error mentioning `thought_signature`,
 this replay is the place to look.
+
+## Saving a plan, approval, and guardrails (week 15)
+
+Ask the agent to save the plan and it will request approval in the terminal before anything is written:
+
+```bash
+python -m studypilot "Find all deadlines for student S001, make a study plan, and save it"
+```
+
+You see a plain-words summary (student, number of tasks, hours, file path) and must type `y` or `yes`.
+Anything else, or a non-interactive run, means no. The file is written to `OUTPUT_DIR`
+(default `output/`), read back, and compared before the run reports success.
+
+To see the injection defence, plan for student `S002`: the description of course `DB301` contains a
+planted instruction. It is removed before the model sees it (look for `injection_detected` in
+`logs/trace.jsonl`). The full mapping of every A-level guardrail to code and tests is in
+[GUARDRAILS.md](GUARDRAILS.md).
+
+If the main model is overloaded, set `GEMINI_MODEL_FALLBACK` to try another model once after the retries.
 
 ## Planning, adaptation, and the final plan (week 14)
 
@@ -152,10 +172,13 @@ are not sent to the API; they are enforced in application code instead.
 | `src/studypilot/planning.py` | plan tracking: decomposition, replanning, submit gate, consistency checks |
 | `src/studypilot/dates.py` | strict `YYYY-MM-DD` date check |
 | `src/studypilot/agent.py` | agent loop: tool selection by the model, limits, state, traceability |
-| `src/studypilot/permissions.py` | tool permission policy (default deny) |
+| `src/studypilot/permissions.py` | tool permission policy (default deny, approval, prechecks) |
+| `src/studypilot/approval.py` | human approval of consequential actions |
+| `src/studypilot/untrusted.py` | removal of instruction-like text from tool output |
+| `src/studypilot/verification.py` | checks a plan against the retrieved deadlines |
 | `src/studypilot/trace.py` | JSONL execution trace with secret redaction |
 | `src/studypilot/smoke.py` | manual check of the real API |
 | `data/` | mock students, courses, deadlines (one course has a prompt-injection test fixture) |
 | `tests/` | unit tests (no API key needed) |
 
-The approval gate, prompt-injection hardening, and output verification (is every retrieved deadline covered by the plan?) are added in weeks 15-16.
+Week 16: a full end-to-end run on the real model, error analysis, and polish.
