@@ -58,10 +58,10 @@ class FakeSDK:
         return outcome
 
 
-def make_client(outcomes, max_retries=2, trace=None):
+def make_client(outcomes, max_retries=2, trace=None, **config_kwargs):
     sdk = FakeSDK(outcomes)
     sleeps = []
-    cfg = AgentConfig(max_retries=max_retries, model_fast="fast-model", model_planner="planner-model")
+    cfg = AgentConfig(llm_max_retries=max_retries, model_fast="fast-model", model_planner="planner-model", **config_kwargs)
     client = GeminiClient(cfg, client=sdk, trace=trace, sleep=sleeps.append)
     return client, sdk, sleeps
 
@@ -88,7 +88,7 @@ class TestGeminiClient(unittest.TestCase):
         reply = client.generate(USER, tools=declarations())
         self.assertEqual(reply.tool_calls[0].name, "get_student_courses")
         self.assertEqual(reply.tool_calls[0].args, {"student_id": "S001"})
-        self.assertEqual(len(sdk.requests[0]["config"]["tools"][0]["function_declarations"]), 3)
+        self.assertEqual(len(sdk.requests[0]["config"]["tools"][0]["function_declarations"]), len(declarations()))
 
     def test_transient_server_error_is_retried_and_traced(self):
         trace = Trace()
@@ -255,6 +255,50 @@ class TestStructuredOutput(unittest.TestCase):
     def test_property_named_like_a_keyword_is_not_stripped(self):
         schema = {"type": "object", "properties": {"format": {"type": "string", "pattern": "x"}}}
         self.assertEqual(_strip_schema(schema), {"type": "object", "properties": {"format": {"type": "string"}}})
+
+
+class TestFallbackModel(unittest.TestCase):
+    def test_fallback_model_is_used_once_the_main_model_keeps_failing(self):
+        trace = Trace()
+        client, sdk, sleeps = make_client(
+            [FakeAPIError(503)] * 3 + [ok_response("from fallback")],
+            max_retries=2, trace=trace, model_fallback="backup-model",
+        )
+        reply = client.generate(USER, tools=[])
+        self.assertEqual(reply.text, "from fallback")
+        self.assertEqual([r["model"] for r in sdk.requests], ["fast-model"] * 3 + ["backup-model"])
+        events = [e["event"] for e in trace.events]
+        self.assertIn("llm_fallback", events)
+        self.assertEqual(trace.events[-1]["model"], "backup-model")
+
+    def test_no_fallback_configured_raises_after_the_retries(self):
+        client, sdk, _ = make_client([FakeAPIError(503)] * 5, max_retries=2)
+        with self.assertRaises(LLMRetriesExhausted):
+            client.generate(USER, tools=[])
+        self.assertEqual(len(sdk.requests), 3)
+
+    def test_fallback_is_not_used_for_permanent_errors(self):
+        client, sdk, _ = make_client([FakeAPIError(401), ok_response()], model_fallback="backup-model")
+        with self.assertRaises(LLMPermanentError):
+            client.generate(USER, tools=[])
+        self.assertEqual(len(sdk.requests), 1)
+
+    def test_failing_fallback_still_ends_in_a_clear_error(self):
+        client, sdk, _ = make_client([FakeAPIError(503)] * 6, max_retries=2, model_fallback="backup-model")
+        with self.assertRaises(LLMRetriesExhausted):
+            client.generate(USER, tools=[])
+        self.assertEqual(len(sdk.requests), 6)  # 3 attempts on each model
+
+    def test_fallback_equal_to_the_main_model_is_ignored(self):
+        client, _, _ = make_client([ok_response()], model_fallback="fast-model")
+        self.assertIsNone(client.fallback_model)
+
+    def test_llm_retries_are_independent_of_the_tool_failure_limit(self):
+        sdk = FakeSDK([FakeAPIError(503)] * 4 + [ok_response()])
+        cfg = AgentConfig(max_retries=0, llm_max_retries=4, model_fast="m")
+        client = GeminiClient(cfg, client=sdk, sleep=lambda s: None)
+        self.assertEqual(client.generate(USER, tools=[]).text, "ready")
+        self.assertEqual(len(sdk.requests), 5)
 
 
 class TestToolTurns(unittest.TestCase):

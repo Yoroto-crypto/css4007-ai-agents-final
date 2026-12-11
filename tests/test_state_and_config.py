@@ -32,6 +32,13 @@ class TestConfig(unittest.TestCase):
             cfg = AgentConfig.from_env()
         self.assertEqual((cfg.max_steps, cfg.max_tool_calls, cfg.max_retries), (10, 20, 2))
 
+    def test_llm_retries_and_fallback_come_from_the_environment(self):
+        with mock.patch.dict(os.environ, {"LLM_MAX_RETRIES": "6", "GEMINI_MODEL_FALLBACK": "backup"}, clear=True):
+            cfg = AgentConfig.from_env()
+        self.assertEqual((cfg.llm_max_retries, cfg.model_fallback), (6, "backup"))
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(AgentConfig.from_env().llm_max_retries, 4)
+
     def test_env_override(self):
         with mock.patch.dict(os.environ, {"MAX_STEPS": "3", "GEMINI_MODEL_FAST": "m-fast"}, clear=True):
             cfg = AgentConfig.from_env()

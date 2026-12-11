@@ -46,7 +46,7 @@ def model_turn(*calls, text=None, tokens=50):
 class TestFullStack(unittest.TestCase):
     def build(self, outcomes, max_retries=2):
         sdk, sleeps, trace = FakeSDK(outcomes), [], Trace()
-        config = AgentConfig(max_retries=max_retries, model_fast="fast-model")
+        config = AgentConfig(llm_max_retries=max_retries, model_fast="fast-model")
         client = GeminiClient(config, client=sdk, trace=trace, sleep=sleeps.append)
         return config, client, sdk, sleeps, trace
 
@@ -82,7 +82,9 @@ class TestFullStack(unittest.TestCase):
     def test_structured_plan_arrives_as_a_function_call_through_the_client(self):
         tasks = [
             {"date": "2026-12-10", "course_id": "AI101", "task": "Submit the lab report", "hours": 3.0, "kind": "assignment"},
+            {"date": "2026-12-12", "course_id": "ML201", "task": "Hand in the assignment", "hours": 3.0, "kind": "assignment"},
             {"date": "2026-12-15", "course_id": "AI101", "task": "Sit the final exam", "hours": 2.0, "kind": "exam"},
+            {"date": "2026-12-18", "course_id": "ML201", "task": "Sit the final exam", "hours": 2.0, "kind": "exam"},
         ]
         turns = [
             model_turn(("get_student_courses", {"student_id": "S001"}))[0],
@@ -92,8 +94,9 @@ class TestFullStack(unittest.TestCase):
         config, client, sdk, sleeps, trace = self.build(turns)
         result = run_agent("Plan for S001", config, client, trace)
         self.assertEqual(result.stop_reason, StopReason.GOAL_COMPLETED)
-        self.assertEqual(len(result.plan.tasks), 2)
-        self.assertEqual(result.plan.total_hours(), 5.0)
+        self.assertEqual(result.status, Status.COMPLETED)
+        self.assertEqual(len(result.plan.tasks), 4)
+        self.assertEqual(result.plan.total_hours(), 10.0)
         offered = {d["name"] for d in sdk.requests[0]["config"]["tools"][0]["function_declarations"]}
         self.assertTrue({"submit_plan", "ask_user", "get_student_courses"} <= offered)
         self.assertIn("no plan yet", sdk.requests[0]["config"]["system_instruction"])

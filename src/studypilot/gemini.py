@@ -22,6 +22,7 @@ from .errors import (
     LLMError,
     LLMInvalidResponse,
     LLMPermanentError,
+    LLMRetriesExhausted,
     LLMTransientError,
 )
 from .llm import LLMResponse, ToolCall
@@ -240,6 +241,7 @@ class GeminiClient:
         temperature: float = 0.0,
         base_delay: float = 1.0,
         max_delay: float = 30.0,
+        fallback_model: str | None = None,
     ):
         self.config = config
         self.model = model or config.model_fast or config.model_planner
@@ -247,6 +249,8 @@ class GeminiClient:
             raise ConfigError(
                 "No model configured: set GEMINI_MODEL_FAST or GEMINI_MODEL_PLANNER in .env"
             )
+        fallback = config.model_fallback if fallback_model is None else fallback_model
+        self.fallback_model = fallback if fallback and fallback != self.model else None
         self.trace = trace
         self.temperature = temperature
         self._sleep = sleep
@@ -283,38 +287,47 @@ class GeminiClient:
             config["response_mime_type"] = "application/json"
             config["response_schema"] = _strip_schema(json_schema)
 
-        def attempt() -> Any:
-            try:
-                return self._client.models.generate_content(
-                    model=self.model, contents=contents, config=config
-                )
-            except Exception as exc:  # converted, never leaked
-                raise classify_error(exc) from exc
+        def call_model(model: str) -> Any:
+            def attempt() -> Any:
+                try:
+                    return self._client.models.generate_content(model=model, contents=contents, config=config)
+                except Exception as exc:  # converted, never leaked
+                    raise classify_error(exc) from exc
 
-        def on_retry(number: int, delay: float, error: LLMTransientError) -> None:
-            self._log("llm_retry", model=self.model, retry=number, delay_s=round(delay, 2), error=str(error))
+            def on_retry(number: int, delay: float, error: LLMTransientError) -> None:
+                self._log("llm_retry", model=model, retry=number, delay_s=round(delay, 2), error=str(error))
+
+            return call_with_retries(
+                attempt,
+                max_retries=self.config.llm_max_retries,
+                base_delay=self._base_delay,
+                max_delay=self._max_delay,
+                sleep=self._sleep,
+                on_retry=on_retry,
+            )
 
         self._log(
             "llm_request", model=self.model, messages=len(contents),
             tools=len(declarations), json_mode=json_schema is not None,
         )
         started = time.monotonic()
+        used_model = self.model
         try:
-            response = call_with_retries(
-                attempt,
-                max_retries=self.config.max_retries,
-                base_delay=self._base_delay,
-                max_delay=self._max_delay,
-                sleep=self._sleep,
-                on_retry=on_retry,
-            )
+            try:
+                response = call_model(self.model)
+            except LLMRetriesExhausted as exc:
+                if not self.fallback_model:
+                    raise
+                used_model = self.fallback_model
+                self._log("llm_fallback", primary=self.model, fallback=used_model, reason=str(exc))
+                response = call_model(used_model)
             result = parse_response(response)
         except LLMError as exc:
-            self._log("llm_error", model=self.model, error_type=type(exc).__name__, error=str(exc))
+            self._log("llm_error", model=used_model, error_type=type(exc).__name__, error=str(exc))
             raise
         self._log(
             "llm_response",
-            model=self.model,
+            model=used_model,
             seconds=round(time.monotonic() - started, 3),
             tokens=result.tokens_used,
             tool_calls=[c.name for c in result.tool_calls],

@@ -37,10 +37,12 @@ def _int_env(name: str, default: int) -> int:
 class AgentConfig:
     max_steps: int = 10
     max_tool_calls: int = 20
-    max_retries: int = 2
+    max_retries: int = 2  # consecutive failed TOOL calls tolerated
+    llm_max_retries: int = 4  # retries of one model request after transient API errors (503, 429, timeouts)
     max_tokens: int = 50000  # cumulative over all model calls of one run
     model_planner: str = ""  # stronger model: planning and final study plan
     model_fast: str = ""  # cheaper model: routine tool-selection steps
+    model_fallback: str = ""  # optional: used once if the main model keeps failing with transient errors
 
     @classmethod
     def from_env(cls) -> "AgentConfig":
@@ -48,9 +50,11 @@ class AgentConfig:
             max_steps=_int_env("MAX_STEPS", 10),
             max_tool_calls=_int_env("MAX_TOOL_CALLS", 20),
             max_retries=_int_env("MAX_RETRIES", 2),
+            llm_max_retries=_int_env("LLM_MAX_RETRIES", 4),
             max_tokens=_int_env("MAX_TOKENS", 50000),
             model_planner=os.environ.get("GEMINI_MODEL_PLANNER", ""),
             model_fast=os.environ.get("GEMINI_MODEL_FAST", ""),
+            model_fallback=os.environ.get("GEMINI_MODEL_FALLBACK", ""),
         )
 
 
