@@ -1,7 +1,7 @@
 """Tools backed by local mock data (no real student records).
 
-Week 10 contains the three read-only tools. `save_study_plan` (a consequential
-write that needs human approval) is added in weeks 13-15.
+Three tools are read-only. `save_study_plan` is the one consequential action: it writes a
+single file and is only run after explicit human approval (see permissions.py, approval.py).
 
 Tool results are returned as plain dicts/lists. Errors are returned as
 {"error": "..."} so the agent can observe them instead of crashing.
@@ -11,12 +11,15 @@ IMPORTANT: tool output is untrusted data; it must never be treated as instructio
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
 from .dates import is_iso_date
+from .errors import ValidationError
+from .plan import PLAN_SCHEMA, parse_plan
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -63,6 +66,46 @@ def get_course_deadlines(course_id: str, on_or_after: str | None = None) -> list
     if on_or_after is not None:
         items = [d for d in items if d["date"] >= on_or_after]
     return items
+
+
+def _output_dir() -> Path:
+    return Path(os.environ.get("OUTPUT_DIR", "output"))
+
+
+def save_study_plan(student_id: str, tasks: list, notes: str = "") -> dict:
+    """Write the plan as JSON to OUTPUT_DIR/study_plan_<student_id>.json and verify it.
+
+    The path is built by this function from a validated ID; the model never chooses a path.
+    The file is written atomically, read back, and compared with the plan before success is
+    reported.
+    """
+    if not isinstance(student_id, str) or not STUDENT_ID_RE.match(student_id):
+        return {"error": "Invalid student_id format (expected e.g. S001)"}
+    candidate = {"student_id": student_id, "tasks": tasks}
+    if notes:
+        candidate["notes"] = notes
+    try:
+        plan = parse_plan(candidate)
+    except ValidationError as exc:
+        return {"error": "Invalid plan: " + "; ".join(exc.problems)}
+
+    out_dir = _output_dir()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"study_plan_{student_id}.json"
+    if path.resolve().parent != out_dir.resolve():
+        return {"error": "Refusing to write outside the output directory"}
+
+    expected = plan.to_dict()
+    temporary = path.with_suffix(".json.tmp")
+    temporary.write_text(json.dumps(expected, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(temporary, path)
+    try:
+        written = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {"error": f"The saved file could not be verified: {exc}"}
+    if written != expected:
+        return {"error": "The saved file does not match the plan"}
+    return {"saved": True, "path": str(path), "tasks": len(plan.tasks), "verified": True}
 
 
 @dataclass(frozen=True)
@@ -114,6 +157,16 @@ TOOLS: dict[str, ToolSpec] = {
         parameters=_params(
             {"course_id": _COURSE_ID, "on_or_after": _ON_OR_AFTER}, ["course_id"]
         ),
+    ),
+    "save_study_plan": ToolSpec(
+        name="save_study_plan",
+        func=save_study_plan,
+        description=(
+            "Save the finished study plan as a file. Changes data, so the user must approve it. "
+            "Call it only when the user asked to save or store the plan."
+        ),
+        parameters=PLAN_SCHEMA,
+        read_only=False,
     ),
 }
 

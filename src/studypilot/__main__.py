@@ -6,6 +6,7 @@ import argparse
 import sys
 
 from .agent import run_agent
+from .approval import ConsoleApprover, DenyAll
 from .config import AgentConfig
 from .errors import ConfigError, LLMError
 from .gemini import GeminiClient
@@ -28,8 +29,10 @@ def main(argv: list[str] | None = None) -> int:
     interactive = not args.no_interactive and sys.stdin.isatty()
     try:
         llm = GeminiClient(config, trace=trace)
+        # Non-interactive runs can never approve a change: the default approver says no.
+        approver = ConsoleApprover() if interactive else DenyAll()
         for round_number in range(MAX_CLARIFICATIONS + 1):
-            result = run_agent(goal, config, llm, trace)
+            result = run_agent(goal, config, llm, trace, approver=approver)
             if result.stop_reason is StopReason.NEEDS_INFO and interactive and round_number < MAX_CLARIFICATIONS:
                 print(f"\nThe agent needs more information:\n{result.answer}")
                 reply = input("> ").strip()

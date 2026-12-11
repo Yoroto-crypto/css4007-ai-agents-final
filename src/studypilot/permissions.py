@@ -12,7 +12,12 @@ decides whether a proposal may execute.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, Callable
+
+from .planning import describe_save, plan_precheck
+
+if TYPE_CHECKING:
+    from .state import AgentState
 
 
 @dataclass(frozen=True)
@@ -20,19 +25,31 @@ class ToolPolicy:
     access: str  # "read" or "write"
     requires_approval: bool = False  # write tools need explicit human approval
     description: str = ""
+    # Problems that must be fixed before a human is asked to approve (never ask about a bad call).
+    precheck: Callable[[dict, "AgentState"], list[str]] | None = None
+    describe: Callable[[dict], str] | None = None  # plain-words summary shown with the approval request
+    finishes_run: bool = False  # a successful call completes the task
 
 
 @dataclass(frozen=True)
 class Decision:
     allowed: bool
     reason: str = ""
+    needs_approval: bool = False  # not allowed yet, but a human may approve this specific call
 
 
 POLICIES: dict[str, ToolPolicy] = {
     "get_student_courses": ToolPolicy("read", False, "read-only: local enrollment data"),
     "get_course_info": ToolPolicy("read", False, "read-only: local course catalogue"),
     "get_course_deadlines": ToolPolicy("read", False, "read-only: local deadline data"),
-    # save_study_plan (write, requires approval) is added in week 15 with the approval gate.
+    "save_study_plan": ToolPolicy(
+        "write",
+        requires_approval=True,
+        description="writes one JSON file inside OUTPUT_DIR; every call needs the user's approval",
+        precheck=plan_precheck,
+        describe=describe_save,
+        finishes_run=True,
+    ),
 }
 
 
@@ -47,5 +64,5 @@ def check_permission(
     if policy.access not in ("read", "write"):
         return Decision(False, f"tool {tool_name!r} has an invalid policy")
     if policy.access == "write" and policy.requires_approval and not approved:
-        return Decision(False, f"tool {tool_name!r} changes data and requires explicit human approval")
+        return Decision(False, f"tool {tool_name!r} changes data and requires explicit human approval", needs_approval=True)
     return Decision(True)

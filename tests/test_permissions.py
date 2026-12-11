@@ -14,6 +14,24 @@ class TestPermissions(unittest.TestCase):
         self.assertFalse(decision.allowed)
         self.assertIn("no policy", decision.reason)
 
+    def test_the_write_tool_asks_for_approval_instead_of_being_forbidden(self):
+        decision = check_permission("save_study_plan")
+        self.assertFalse(decision.allowed)
+        self.assertTrue(decision.needs_approval)
+        self.assertTrue(check_permission("save_study_plan", approved=True).allowed)
+
+    def test_only_write_tools_with_a_policy_can_ask_for_approval(self):
+        for name in ("get_course_info", "delete_all_files", None):
+            self.assertFalse(check_permission(name).needs_approval, name)
+
+    def test_the_real_write_policy_has_checks_and_a_summary(self):
+        policy = POLICIES["save_study_plan"]
+        self.assertEqual((policy.access, policy.requires_approval, policy.finishes_run), ("write", True, True))
+        self.assertIsNotNone(policy.precheck)
+        self.assertIsNotNone(policy.describe)
+        for name in ("get_student_courses", "get_course_info", "get_course_deadlines"):
+            self.assertIsNone(POLICIES[name].precheck)
+
     def test_non_string_tool_names_are_denied(self):
         for bad in (None, 5, ["get_course_info"], {"name": "x"}):
             self.assertFalse(check_permission(bad).allowed, bad)

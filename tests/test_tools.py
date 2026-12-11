@@ -43,9 +43,11 @@ class TestTools(unittest.TestCase):
     def test_course_without_deadlines_is_empty_list(self):
         self.assertEqual(get_course_deadlines("NET401"), [])
 
-    def test_registry_has_three_read_only_tools(self):
-        self.assertEqual(len(TOOLS), 3)
-        self.assertTrue(all(spec.read_only for spec in TOOLS.values()))
+    def test_registry_has_three_read_only_tools_and_one_write_tool(self):
+        self.assertEqual(len(TOOLS), 4)
+        self.assertEqual({n for n, s in TOOLS.items() if s.read_only},
+                         {"get_student_courses", "get_course_info", "get_course_deadlines"})
+        self.assertFalse(TOOLS["save_study_plan"].read_only)
         for spec in TOOLS.values():
             self.assertIn("required", spec.parameters)
 
