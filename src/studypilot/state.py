@@ -59,6 +59,9 @@ class AgentState:
     approved_by_user: bool = False
     final_plan: "StudyPlan | None" = None
     pending_question: str | None = None  # set when the agent stops to ask the user
+    saved_path: str | None = None  # set after an approved, verified save
+    verification: dict | None = None  # coverage of retrieved deadlines by the submitted plan
+    untrusted_flags: list[dict] = field(default_factory=list)  # instruction-like text removed from tool output
     status: Status = Status.RUNNING
     stop_reason: StopReason | None = None
 

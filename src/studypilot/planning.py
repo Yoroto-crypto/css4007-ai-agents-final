@@ -18,9 +18,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from .plan import StudyPlan
+from .errors import ValidationError
+from .plan import StudyPlan, parse_plan
 from .state import AgentState, PlanStep
+from .tools import _output_dir
 from .trace import Trace
+from .verification import verify_plan
 
 _COURSE_STEP_PREFIX = {"get_course_deadlines": "deadlines", "get_course_info": "info"}
 
@@ -162,3 +165,43 @@ def render_progress(state: AgentState) -> str:
         suffix = f" - {step.detail}" if step.detail else ""
         lines.append(f"- {label} {step.description}{suffix}")
     return "\n".join(lines)
+
+
+def check_submission(args: Any, state: AgentState) -> StudyPlan:
+    """All gates a plan must pass before it is delivered or saved.
+
+    1. progress: required steps are done or failed
+    2. structure: schema, ranges, dates, chronological order (parse_plan)
+    3. consistency: right student, only retrieved courses, no course without verified data
+    4. verification: every retrieved deadline is covered, exam dates match the tool data
+    Raises ValidationError listing every problem, so the model can correct the plan.
+    """
+    blockers = can_submit(state)
+    if blockers:
+        raise ValidationError(["cannot submit yet: " + b for b in blockers])
+    plan = parse_plan(args if isinstance(args, dict) else {})
+    report = verify_plan(plan, state)
+    problems = check_plan_consistency(plan, state) + report.problems
+    if problems:
+        raise ValidationError(problems)
+    state.verification = {"covered": report.covered, "total": report.total}
+    return plan
+
+
+def plan_precheck(args: dict, state: AgentState) -> list[str]:
+    """Problems that must be fixed BEFORE a human is asked to approve saving the plan."""
+    try:
+        check_submission(args, state)
+    except ValidationError as exc:
+        return exc.problems
+    return []
+
+
+def describe_save(args: dict) -> str:
+    tasks = args.get("tasks", [])
+    hours = sum(task.get("hours", 0) for task in tasks if isinstance(task, dict))
+    student = args.get("student_id")
+    return (
+        f"Save the study plan for {student} ({len(tasks)} tasks, {hours:g} hours in total) to "
+        f"{_output_dir() / f'study_plan_{student}.json'}"
+    )

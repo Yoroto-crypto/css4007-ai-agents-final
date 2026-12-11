@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .dates import is_iso_date
 from .errors import ValidationError
-from .tools import TOOLS, ToolSpec
+
+if TYPE_CHECKING:  # tools import the plan schema, so tools are imported lazily below
+    from .tools import ToolSpec
 
 
 def _type_ok(value: Any, expected: str) -> bool:
@@ -98,7 +100,10 @@ def validate_tool_args(
 
     This runs BEFORE the tool is executed; a rejected call never reaches the tool.
     """
-    registry = TOOLS if registry is None else registry
+    if registry is None:
+        from .tools import TOOLS
+
+        registry = TOOLS
     if not isinstance(tool_name, str) or tool_name not in registry:
         raise ValidationError([f"unknown tool: {tool_name!r}"])
     problems = validate_against_schema(args, registry[tool_name].parameters, "args")
