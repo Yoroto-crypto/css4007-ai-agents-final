@@ -57,6 +57,7 @@ class AgentState:
     retries: int = 0  # consecutive failed tool calls; reset by any success
     tokens_used: int = 0
     approved_by_user: bool = False
+    today: str | None = None  # reference date (YYYY-MM-DD); date rules apply only when it is set
     final_plan: "StudyPlan | None" = None
     pending_question: str | None = None  # set when the agent stops to ask the user
     saved_path: str | None = None  # set after an approved, verified save

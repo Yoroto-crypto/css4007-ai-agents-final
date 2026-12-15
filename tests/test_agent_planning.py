@@ -87,7 +87,9 @@ class TestPlanningWorkflow(unittest.TestCase):
         trace = Trace()
         result = run_agent("Plan for S001", CONFIG, ReactiveLLM(standard_planner), trace)
         self.assertEqual((result.status, result.stop_reason), (Status.COMPLETED, StopReason.GOAL_COMPLETED))
-        self.assertEqual(result.state.verification, {"covered": 4, "total": 4})
+        self.assertEqual(
+            {k: result.state.verification[k] for k in ("covered", "total")}, {"covered": 4, "total": 4}
+        )
         self.assertEqual(len(result.plan.tasks), 6)
         self.assertEqual(result.plan.total_hours(), 19)
         self.assertEqual(result.missing, [])

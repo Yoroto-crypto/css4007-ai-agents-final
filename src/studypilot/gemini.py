@@ -69,6 +69,8 @@ def classify_error(exc: BaseException) -> LLMError:
         if status in _TRANSIENT_STATUS or 500 <= status < 600:
             return LLMTransientError(f"HTTP {status}: {detail}", status=status)
         hint = _PERMANENT_HINTS.get(status, "request rejected")
+        if status in (400, 401, 403) and "api key" in str(exc).lower():
+            hint = _PERMANENT_HINTS[401]  # Gemini reports an invalid key as HTTP 400
         return LLMPermanentError(f"HTTP {status} ({hint}): {detail}", status=status)
     if isinstance(exc, _network_error_types()):
         return LLMTransientError(f"network error: {detail}")

@@ -142,6 +142,8 @@ def check_plan_consistency(plan: StudyPlan, state: AgentState) -> list[str]:
     unavailable = unavailable_courses(state)
     reported: set[str] = set()
     for index, task in enumerate(plan.tasks):
+        if state.today and task.date < state.today:
+            problems.append(f"plan.tasks[{index}]: {task.date} is before today ({state.today}); plan only today or later")
         if task.course_id in reported:
             continue
         if task.course_id not in state.courses:
@@ -184,7 +186,7 @@ def check_submission(args: Any, state: AgentState) -> StudyPlan:
     problems = check_plan_consistency(plan, state) + report.problems
     if problems:
         raise ValidationError(problems)
-    state.verification = {"covered": report.covered, "total": report.total}
+    state.verification = {"covered": report.covered, "total": report.total, "already_passed": report.already_passed}
     return plan
 
 

@@ -6,6 +6,9 @@ tool results stored in the agent state, so a result is only called completed whe
   - every retrieved deadline has a task for that course on its due date, and
   - every task of kind "exam" falls on a date the tools actually returned for that course.
 
+When the state has a reference date (today), deadlines before it cannot be planned: they are
+not required, and the answer lists them as already passed.
+
 Deadlines of courses whose lookup failed are not in the state, so they cannot be required;
 such gaps are reported separately as missing data (a partial result).
 """
@@ -24,6 +27,7 @@ class VerificationReport:
     covered: int
     total: int
     problems: list[str] = field(default_factory=list)
+    already_passed: list[str] = field(default_factory=list)  # deadlines before today: not planned
 
     @property
     def ok(self) -> bool:
@@ -43,7 +47,12 @@ def _known_dates(state: AgentState) -> dict[str, set[str]]:
 
 
 def verify_plan(plan: StudyPlan, state: AgentState) -> VerificationReport:
-    required = collect_deadlines(state.deadlines)
+    every = collect_deadlines(state.deadlines)
+    today = state.today
+    required = [d for d in every if not today or d["date"] >= today]
+    passed = [
+        f"{d['course_id']} '{d.get('title', 'deadline')}' ({d['date']})" for d in every if today and d["date"] < today
+    ]
     scheduled = {(task.course_id, task.date) for task in plan.tasks}
     problems: list[str] = []
     covered = 0
@@ -63,4 +72,4 @@ def verify_plan(plan: StudyPlan, state: AgentState) -> VerificationReport:
                 f"plan.tasks[{index}]: exam for {task.course_id} on {task.date} does not match any date "
                 "returned by the tools"
             )
-    return VerificationReport(covered=covered, total=len(required), problems=problems)
+    return VerificationReport(covered=covered, total=len(required), problems=problems, already_passed=passed)

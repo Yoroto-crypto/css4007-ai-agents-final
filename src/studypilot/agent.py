@@ -60,7 +60,8 @@ How you work:
    shows what is done, failed, or pending.
 3. When the user wants a study plan and every required step is done or failed, call submit_plan
    with the finished plan. Include a task for every retrieved deadline, dated on its due day, and
-   put exams on their exam dates. The system verifies the plan and rejects mistakes; read the
+   put exams on their exam dates. Never schedule a task before today; deadlines that have already
+   passed cannot be planned, so mention them in notes. The system verifies the plan and rejects mistakes; read the
    error, fix the plan, and submit again.
 4. Call save_study_plan only if the user asked to save the plan. The user must approve it, and the
    system may refuse. If saving is refused, deliver the plan with submit_plan instead.
@@ -201,6 +202,9 @@ def _deliver(state: AgentState, trace: Trace, plan: StudyPlan, saved_path: str |
     missing = missing_items(state)
     _log_verification(state, trace, missing)
     answer = render_plan(plan, missing)
+    passed = (state.verification or {}).get("already_passed") or []
+    if passed:
+        answer += "\n\nAlready passed (not planned):\n" + "\n".join(f"- {item}" for item in passed)
     if saved_path:
         trace.log("plan_saved", path=saved_path, tasks=len(plan.tasks), hours=plan.total_hours())
         answer += f"\n\nSaved to {saved_path} (the file was read back and verified)."
@@ -303,9 +307,13 @@ def run_agent(
     policies = POLICIES if policies is None else policies
     approver = approver if approver is not None else DenyAll()
     trace = trace if trace is not None else Trace()
+    explicit_today = today
     today = today or datetime.date.today().isoformat()
 
     state = AgentState(goal=goal)
+    # Date rules (no tasks in the past, past deadlines not required) apply only when a reference
+    # date is passed explicitly. The command line always passes one.
+    state.today = explicit_today
     tools = _declarations(registry, policies)
     messages: list[dict] = [
         {"role": "system", "content": build_system_prompt(today, render_progress(state))},

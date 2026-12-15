@@ -125,6 +125,14 @@ class TestGeminiClient(unittest.TestCase):
         self.assertEqual(sleeps, [])
         self.assertIn("GEMINI_API_KEY", str(ctx.exception))
 
+    def test_an_invalid_key_reported_as_http_400_points_to_the_key_not_the_model(self):
+        client, sdk, sleeps = make_client([FakeAPIError(400, "API key not valid. Please pass a valid API key.")])
+        with self.assertRaises(LLMPermanentError) as ctx:
+            client.generate(USER, tools=[])
+        self.assertIn("GEMINI_API_KEY", str(ctx.exception))
+        self.assertNotIn("model name", str(ctx.exception))
+        self.assertEqual((len(sdk.requests), sleeps), (1, []))
+
     def test_unknown_model_error_has_helpful_hint(self):
         client, _, _ = make_client([FakeAPIError(404)])
         with self.assertRaises(LLMPermanentError) as ctx:
