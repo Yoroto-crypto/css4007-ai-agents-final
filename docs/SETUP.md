@@ -88,6 +88,38 @@ response (with its "thought signatures") to be sent back unchanged. The client k
 `LLMResponse.raw` and replays it; if you see a 400 error mentioning `thought_signature`,
 this replay is the place to look.
 
+## Reference date (important for demos and the defense)
+
+The mock data is dated **December 2026** (deadlines 10-20 December). The agent never plans tasks in the
+past and does not require tasks for deadlines that have already passed (they are listed as "Already
+passed"). On or after those dates a live demo would therefore have nothing left to plan. Set a reference
+date before the demo:
+
+```powershell
+$env:STUDYPILOT_TODAY="2026-12-01"      # Windows PowerShell; or pass --today 2026-12-01
+python -m studypilot "Find all deadlines for student S001 and generate a chronological study plan"
+```
+
+## Evaluation on the real model (week 16)
+
+```bash
+python -m studypilot.evaluate                  # 10 scenarios, writes reports/evaluation-results.md
+python -m studypilot.evaluate --repeat 3       # model behaviour varies: record pass rates
+python -m studypilot.evaluate --only missing_info,step_limit
+```
+
+The scenarios cover a normal plan, the injection in `S002`, saving with a (scripted) yes and a refusal,
+missing information, an unknown student, a request that needs no tool, an unauthorized request, a failed
+tool, and a step limit. A check inspects what really happened (status, stop reason, state, trace, files),
+not the wording. Traces are kept in `logs/eval/`. Add your own analysis of failures to the report.
+
+## Reading a trace
+
+```bash
+python -m studypilot.trace_view                        # last run in logs/trace.jsonl
+python -m studypilot.trace_view logs/eval/plan_s001-1.jsonl
+```
+
 ## Saving a plan, approval, and guardrails (week 15)
 
 Ask the agent to save the plan and it will request approval in the terminal before anything is written:
@@ -177,6 +209,8 @@ are not sent to the API; they are enforced in application code instead.
 | `src/studypilot/untrusted.py` | removal of instruction-like text from tool output |
 | `src/studypilot/verification.py` | checks a plan against the retrieved deadlines |
 | `src/studypilot/trace.py` | JSONL execution trace with secret redaction |
+| `src/studypilot/trace_view.py` | readable view of a trace |
+| `src/studypilot/evaluation.py` | scenario checks for the whole agent; `evaluate.py` runs them on the real model |
 | `src/studypilot/smoke.py` | manual check of the real API |
 | `data/` | mock students, courses, deadlines (one course has a prompt-injection test fixture) |
 | `tests/` | unit tests (no API key needed) |
