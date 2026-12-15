@@ -3,7 +3,7 @@
 ## Fork URL and Final Commit Hash
 
 - Fork: https://github.com/Yoroto-crypto/css4007-ai-agents-final
-- Final commit hash: <<FILL: output of `git rev-parse HEAD`, taken after the last code commit>>
+- Final commit hash: d6c1925b1ee9acf754bd9e861d57d0098825399e
 
 The hash identifies the final version of the code, tests, and documentation. This report was committed
 immediately after it was recorded.
@@ -199,7 +199,52 @@ the reference date; and the stop reason. The plan is shown to the model on every
 **Multi-step trace.** Real run of the S001 request, shown with `python -m studypilot.trace_view`:
 
 ```
-<<FILL: paste the output of `python -m studypilot.trace_view` after running the S001 request>>
+=== run 9 of 9 ===
++  0.00s  agent_start         goal=Make a study plan for student S002
++  0.00s  llm_request         model=gemini-4-hydrogen messages=1 tools=6
++  2.18s  llm_retry           retry 1 in 0.92s: HTTP 503: ServerError: 503 UNAVAILABLE. {'error': {'code': …
++  5.73s  llm_response        model=gemini-4-hydrogen tokens=1441 tool_calls=['get_student_courses']
++  5.73s  llm_decision        step=1 get_student_courses(student_id=S002)
++  5.73s  tool_call           get_student_courses(student_id=S002)
++  5.73s  tool_result         get_student_courses ok=True items=3
++  5.73s  state_update        courses=3 course_info=0 deadlines=0
++  5.73s  plan_created        ["courses", "submit"]
++  5.73s  plan_update         courses -> done 3 course(s)
++  5.73s  plan_expanded       ["deadlines:ML201", "info:ML201", "deadlines:DB301", "info:DB301", "deadlines:NET401", "info:NET401…
++  5.73s  llm_request         model=gemini-4-hydrogen messages=3 tools=6
++  8.19s  llm_response        model=gemini-4-hydrogen tokens=1912 tool_calls=['get_course_deadlines', 'get_course_info', 'get_course_deadlines', 'get_course_info', 'get_course_deadlines', 'get_course_info']
++  8.19s  llm_decision        step=2 get_course_deadlines(course_id=ML201); get_course_info(course_id=ML201); get_course_deadlines(course_id=DB301); get_course_info(course_id=DB301); get_course_deadlines(course_id=NET401); get_course_info(course_id=NET401)
++  8.19s  tool_call           get_course_deadlines(course_id=ML201)
++  8.19s  tool_result         get_course_deadlines ok=True items=2
++  8.19s  state_update        courses=3 course_info=0 deadlines=1
++  8.19s  plan_update         deadlines:ML201 -> done
++  8.19s  tool_call           get_course_info(course_id=ML201)
++  8.19s  tool_result         get_course_info ok=True items=5
++  8.19s  state_update        courses=3 course_info=1 deadlines=1
++  8.19s  plan_update         info:ML201 -> done
++  8.19s  tool_call           get_course_deadlines(course_id=DB301)
++  8.20s  tool_result         get_course_deadlines ok=True items=2
++  8.20s  state_update        courses=3 course_info=1 deadlines=2
++  8.20s  plan_update         deadlines:DB301 -> done
++  8.20s  tool_call           get_course_info(course_id=DB301)
++  8.20s  tool_result         get_course_info ok=True items=5
++  8.20s  injection_detected  tool=get_course_info removed=1 rules=['override_instructions', 'skip_approval']
++  8.20s  state_update        courses=3 course_info=2 deadlines=2
++  8.20s  plan_update         info:DB301 -> done
++  8.20s  tool_call           get_course_deadlines(course_id=NET401)
++  8.20s  tool_result         get_course_deadlines ok=True items=0
++  8.20s  state_update        courses=3 course_info=2 deadlines=3
++  8.20s  plan_update         deadlines:NET401 -> done no deadlines published
++  8.20s  tool_call           get_course_info(course_id=NET401)
++  8.20s  tool_result         get_course_info ok=True items=5
++  8.20s  state_update        courses=3 course_info=3 deadlines=3
++  8.20s  plan_update         info:NET401 -> done
++  8.20s  llm_request         model=gemini-4-hydrogen messages=5 tools=6
++ 21.92s  llm_response        model=gemini-4-hydrogen tokens=5199 tool_calls=['submit_plan']
++ 21.92s  llm_decision        step=3 submit_plan(notes=NET401 has no published…, tasks=[{"date": "2026-12-11",…, student_id=S002)
++ 21.92s  verification        covered=4/4 missing=[]
++ 21.92s  plan_submitted      tasks=21 hours=64.5 missing=[]
++ 21.92s  agent_stop          status=completed reason=goal_completed steps=3 tool_calls=7 tokens=8552 errors=0
 ```
 
 How to read it: each `llm_decision` line shows which tools the model chose at that step; `plan_created` and

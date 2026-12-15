@@ -14,17 +14,17 @@
 
 ## Important Commits
 
-- Commit hash: <<FILL: hash>>
+- Commit hash: 0dce3a8cd801f4853752b55984af82ac0c0a6836
 - Description: Add reference date handling and accurate invalid-key message
-- Link: <<FILL: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/HASH>>
+- Link: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/0dce3a8cd801f4853752b55984af82ac0c0a6836
 
-- Commit hash: <<FILL: hash>>
+- Commit hash: bb59d9935a91bb850afb78e9af58bfe030981bb2
 - Description: Add scenario evaluation harness and trace viewer
-- Link: <<FILL: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/HASH>>
+- Link: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/bb59d9935a91bb850afb78e9af58bfe030981bb2
 
-- Commit hash: <<FILL: hash>>
+- Commit hash: d6c1925b1ee9acf754bd9e861d57d0098825399e
 - Description: Add evaluation results, test results, and defense documentation
-- Link: <<FILL: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/HASH>>
+- Link: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/d6c1925b1ee9acf754bd9e861d57d0098825399e
 
 ## Current Functionality
 
