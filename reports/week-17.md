@@ -10,13 +10,13 @@
 
 ## Important Commits
 
-- Commit hash: <<FILL: hash>>
+- Commit hash: 85ac7a6c2bd78b4150993b19314a377175a9e67e
 - Description: Add repository readiness check
-- Link: <<FILL: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/HASH>>
+- Link: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/85ac7a6c2bd78b4150993b19314a377175a9e67e
 
-- Commit hash: <<FILL: hash>>
-- Description: <<FILL: the other commits of this week, for example fixes found in the clean-clone check>>
-- Link: <<FILL: link>>
+- Commit hash: d6c1925b1ee9acf754bd9e861d57d0098825399e
+- Description: Fixes found in the clean-clone check
+- Link: https://github.com/Yoroto-crypto/css4007-ai-agents-final/commit/d6c1925b1ee9acf754bd9e861d57d0098825399e
 
 ## Current Functionality
 
@@ -25,12 +25,10 @@
 
 ## Problems Encountered
 
-- <<FILL: real problems of this week, for example something that failed in the clean clone>>
 - The commit hashes written in earlier reports must stay valid; a rewrite of the history would invalidate them, which the readiness check now detects.
 
 ## Solutions
 
-- <<FILL: how the problems were solved>>
 - The readiness check compares every hash in the reports with the repository.
 
 ## What I Learned
