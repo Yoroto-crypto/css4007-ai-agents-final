@@ -88,6 +88,19 @@ response (with its "thought signatures") to be sent back unchanged. The client k
 `LLMResponse.raw` and replays it; if you see a 400 error mentioning `thought_signature`,
 this replay is the place to look.
 
+## Before submitting: repository check
+
+```bash
+python -m studypilot.readiness            # all checks; exit code 1 if something is wrong
+python -m studypilot.readiness --quiet    # only warnings and errors
+```
+
+It checks that the required files and the weekly reports exist with all sections, that no placeholder
+(`TODO`, `<<FILL`, `<fill in ...>`) is left, that no API key is in a tracked file and `.env` is ignored,
+that every commit hash written in a report exists in this repository (and that the final hash belongs to the
+current branch), that everything is committed and pushed, and how many commits fall into each semester week.
+It does not need Node.js (the course's own `npm run` checks need Node 22).
+
 ## Reference date (important for demos and the defense)
 
 The mock data is dated **December 2026** (deadlines 10-20 December). The agent never plans tasks in the
@@ -210,6 +223,7 @@ are not sent to the API; they are enforced in application code instead.
 | `src/studypilot/verification.py` | checks a plan against the retrieved deadlines |
 | `src/studypilot/trace.py` | JSONL execution trace with secret redaction |
 | `src/studypilot/trace_view.py` | readable view of a trace |
+| `src/studypilot/readiness.py` | pre-submission check of the repository |
 | `src/studypilot/evaluation.py` | scenario checks for the whole agent; `evaluate.py` runs them on the real model |
 | `src/studypilot/smoke.py` | manual check of the real API |
 | `data/` | mock students, courses, deadlines (one course has a prompt-injection test fixture) |

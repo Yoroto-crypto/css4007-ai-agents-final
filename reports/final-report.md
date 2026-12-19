@@ -301,8 +301,7 @@ I used an AI assistant, Claude from Anthropic, in its chat interface, throughout
 
 What the assistant did:
 
-- helped me plan the project, choose the A-level design, and structure the weekly work;
-- wrote drafts of most of the source code, the unit tests, the documentation, and the weekly and final reports;
+- wrote drafts of some of the source code, the unit tests, the documentation, and the weekly and final reports;
 - diagnosed errors that I reported to it and proposed fixes (for example the blocked push caused by a key in an
   example file, the model overload error, and the Gemini 3 function-calling requirement);
 - found and summarized candidate research papers and prepared study notes for the presentation.
